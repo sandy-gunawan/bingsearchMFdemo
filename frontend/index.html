@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ayu — Travel AI Assistant</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#0d1117;color:#e6edf3;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.header{background:linear-gradient(135deg,#0f3460,#16213e,#1a1a2e);padding:10px 20px;display:flex;align-items:center;justify-content:space-between}
+.header h1{font-size:16px;font-weight:600;color:#fff}
+.header .sub{font-size:11px;color:#8b949e}
+.content{flex:1;display:flex;min-height:0}
+.chat-panel{width:420px;min-width:340px;display:flex;flex-direction:column;border-right:1px solid #30363d;background:#161b22}
+.chat-scroll{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.msg{display:flex;gap:8px;animation:fadeIn .3s}.msg.user{flex-direction:row-reverse}
+.av{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;font-weight:700}
+.msg.user .av{background:#0078d4;color:#fff}.msg.bot .av{background:#30363d;color:#8b949e}
+.bub{max-width:82%;padding:10px 14px;border-radius:14px;font-size:12.5px;line-height:1.5;white-space:pre-wrap}
+.msg.user .bub{background:#0078d4;color:#fff;border-bottom-right-radius:4px}
+.msg.bot .bub{background:#21262d;color:#e6edf3;border-bottom-left-radius:4px}
+.input-bar{padding:8px 14px;background:#161b22;border-top:1px solid #30363d}
+.input-bar form{display:flex;gap:8px}
+.input-bar input{flex:1;padding:9px 14px;background:#0d1117;border:1px solid #30363d;border-radius:20px;color:#e6edf3;font-size:12px;outline:none}
+.input-bar input:focus{border-color:#58a6ff}
+.input-bar button{padding:7px 16px;background:#0078d4;color:#fff;border:none;border-radius:20px;font-size:12px;cursor:pointer}
+.input-bar button:disabled{background:#30363d;color:#484f58}
+.typing span{width:5px;height:5px;background:#8b949e;border-radius:50%;display:inline-block;animation:bounce 1.4s infinite;margin:0 1px}
+.typing span:nth-child(2){animation-delay:.2s}.typing span:nth-child(3){animation-delay:.4s}
+.suggestions{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0}
+.suggestions button{padding:5px 10px;background:#21262d;color:#58a6ff;border:1px solid #30363d;border-radius:12px;font-size:10px;cursor:pointer;white-space:nowrap}
+.suggestions button:hover{background:#30363d}
+.right-panel{flex:1;display:flex;flex-direction:column;background:#0d1117}
+.diagram-header{padding:6px 16px;background:#161b22;border-bottom:1px solid #30363d;font-size:11px;color:#8b949e;display:flex;justify-content:space-between}
+.diagram-area{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;position:relative}
+.agent-diagram{position:relative;width:700px;height:420px}
+.agent-node{position:absolute;width:120px;text-align:center;transition:all .3s}
+.agent-box{padding:10px 6px;background:#21262d;border:2px solid #30363d;border-radius:10px;transition:all .5s;position:relative}
+.agent-box .icon{font-size:22px;margin-bottom:2px}
+.agent-box .name{font-size:10px;font-weight:700;color:#e6edf3}
+.agent-box .model{font-size:8px;color:#8b949e;margin-top:1px}
+.agent-box .status{font-size:8px;color:#484f58;margin-top:3px;min-height:12px}
+.agent-node.active .agent-box{border-color:#58a6ff;box-shadow:0 0 20px rgba(88,166,255,0.4),0 0 40px rgba(88,166,255,0.15);background:#1c2333;animation:glow 1.5s ease-in-out infinite}
+.agent-node.active .agent-box .name{color:#58a6ff}
+.agent-node.done .agent-box{border-color:#238636;box-shadow:0 0 12px rgba(35,134,54,0.3)}
+.agent-node.done .agent-box .name{color:#3fb950}
+.tool-box{border-style:dashed!important}
+.log-panel{height:220px;border-top:1px solid #30363d;background:#161b22;display:flex;flex-direction:column}
+.log-hdr{padding:3px 14px;font-size:10px;color:#8b949e;background:#21262d;display:flex;justify-content:space-between}
+.log-hdr button{background:none;border:1px solid #30363d;color:#8b949e;padding:1px 6px;border-radius:3px;cursor:pointer;font-size:9px}
+.log-body{flex:1;overflow-y:auto;padding:3px 14px;font-family:'Cascadia Code',Consolas,monospace;font-size:10.5px;line-height:1.4;color:#8b949e}
+.le{margin-bottom:0}.le .ts{color:#484f58;margin-right:3px}
+.le.ok{color:#3fb950}.le.err{color:#f85149}.le.agent{color:#58a6ff}.le.tool{color:#d2a8ff}.le.data{color:#79c0ff}.le.step{color:#e3b341}.le.search{color:#f0883e}
+.info-bar{background:#21262d;border-top:1px solid #30363d;font-size:10px;color:#8b949e}
+.info-toggle{display:flex;justify-content:space-between;align-items:center;padding:4px 14px;cursor:pointer;user-select:none}
+.info-toggle:hover{background:#30363d}
+.info-toggle b{color:#58a6ff}
+.info-body{display:none;padding:8px 14px 10px;line-height:1.6;max-height:280px;overflow-y:auto}
+.info-body.open{display:block}
+.info-body h4{color:#e6edf3;font-size:11px;margin:8px 0 3px;font-weight:600}
+.info-body h4:first-child{margin-top:0}
+.info-body .hl{color:#58a6ff}.info-body .gr{color:#3fb950}.info-body .or{color:#f0883e}.info-body .pu{color:#d2a8ff}
+.info-body table{border-collapse:collapse;width:100%;margin:4px 0 8px}
+.info-body td,.info-body th{border:1px solid #30363d;padding:3px 8px;text-align:left;font-size:9.5px}
+.info-body th{background:#30363d;color:#e6edf3}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@keyframes bounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-4px)}}
+@keyframes glow{0%,100%{box-shadow:0 0 15px rgba(88,166,255,0.3)}50%{box-shadow:0 0 30px rgba(88,166,255,0.6),0 0 50px rgba(88,166,255,0.15)}}
+</style>
+</head>
+<body>
+<div class="header">
+  <div><h1>Ayu — Travel AI Assistant</h1><div class="sub">Orchestrator Pattern | 1 Agent (GPT-4.1) + 4 Tools | Live Flow Visualization</div></div>
+  <div class="sub">Azure AI Foundry + Microsoft Agent Framework</div>
+</div>
+<div class="content">
+  <div class="chat-panel">
+    <div class="chat-scroll" id="chat">
+      <div class="msg bot"><div class="av">Ayu</div><div class="bub">Hi! I'm Ayu, your travel assistant. I can find events, discover hotels, and book rooms for you. Where are you thinking of going?</div></div>
+      <div class="suggestions" id="sugg">
+        <button onclick="send('I am going to Jakarta next week')">Jakarta next week</button>
+        <button onclick="send('Find me hotels in Bali with pool under $300')">Bali hotels with pool</button>
+        <button onclick="send('What events are happening in Singapore in May?')">Singapore events</button>
+        <button onclick="send('I need a hotel near a tech conference in Jakarta')">Jakarta tech conf</button>
+      </div>
+    </div>
+    <div class="input-bar"><form onsubmit="event.preventDefault();send()"><input id="inp" placeholder="Chat with Ayu about your trip..." autocomplete="off"><button id="btn" type="submit">Send</button></form></div>
+  </div>
+  <div class="right-panel">
+    <div class="diagram-header"><span>Orchestrator Flow (Live)</span><span id="diag-status">Idle</span></div>
+    <div class="diagram-area">
+      <div class="agent-diagram">
+        <div class="agent-node" id="node-user" style="left:290px;top:5px"><div class="agent-box" style="background:#0d1117;border-color:#30363d"><div class="icon">👤</div><div class="name">User</div><div class="status" id="st-user"></div></div></div>
+        <div class="agent-node" id="node-ayu" style="left:290px;top:100px"><div class="agent-box"><div class="icon">🤖</div><div class="name">Ayu</div><div class="model">GPT-4.1 (Agent)</div><div class="status" id="st-ayu">Idle</div></div></div>
+        <div class="agent-node" id="node-websearch" style="left:10px;top:250px"><div class="agent-box tool-box"><div class="icon">🌐</div><div class="name">Web Search</div><div class="model">Bing (built-in)</div><div class="status" id="st-websearch">Idle</div></div></div>
+        <div class="agent-node" id="node-hotels" style="left:175px;top:250px"><div class="agent-box tool-box"><div class="icon">🏨</div><div class="name">Find Hotels</div><div class="model">52-doc DB</div><div class="status" id="st-hotels">Idle</div></div></div>
+        <div class="agent-node" id="node-avail" style="left:370px;top:250px"><div class="agent-box tool-box"><div class="icon">📋</div><div class="name">Check Avail.</div><div class="model">Booking API</div><div class="status" id="st-avail">Idle</div></div></div>
+        <div class="agent-node" id="node-book" style="left:560px;top:250px"><div class="agent-box tool-box"><div class="icon">✅</div><div class="name">Make Booking</div><div class="model">Booking API</div><div class="status" id="st-book">Idle</div></div></div>
+        <div class="agent-node" style="left:10px;top:370px;width:120px"><div class="agent-box" style="background:#0d1117;border-color:#21262d;border-style:dotted;padding:6px"><div class="icon" style="font-size:14px">🔍</div><div class="name" style="font-size:8px;color:#484f58">Bing Web Index</div></div></div>
+        <div class="agent-node" style="left:175px;top:370px;width:120px"><div class="agent-box" style="background:#0d1117;border-color:#21262d;border-style:dotted;padding:6px"><div class="icon" style="font-size:14px">🗄️</div><div class="name" style="font-size:8px;color:#484f58">AI Search Index</div></div></div>
+        <div class="agent-node" style="left:465px;top:370px;width:120px"><div class="agent-box" style="background:#0d1117;border-color:#21262d;border-style:dotted;padding:6px"><div class="icon" style="font-size:14px">💾</div><div class="name" style="font-size:8px;color:#484f58">In-Memory Store</div></div></div>
+        <svg style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none">
+          <line id="arr-ua" x1="350" y1="62" x2="350" y2="100" stroke="#30363d" stroke-width="2"/>
+          <line id="arr-aw" x1="310" y1="170" x2="70" y2="250" stroke="#30363d" stroke-width="2"/>
+          <line id="arr-ah" x1="330" y1="170" x2="235" y2="250" stroke="#30363d" stroke-width="2"/>
+          <line id="arr-aa" x1="370" y1="170" x2="430" y2="250" stroke="#30363d" stroke-width="2"/>
+          <line id="arr-ab" x1="390" y1="170" x2="620" y2="250" stroke="#30363d" stroke-width="2"/>
+          <line x1="70" y1="320" x2="70" y2="370" stroke="#21262d" stroke-width="1" stroke-dasharray="3,3"/>
+          <line x1="235" y1="320" x2="235" y2="370" stroke="#21262d" stroke-width="1" stroke-dasharray="3,3"/>
+          <line x1="430" y1="320" x2="525" y2="370" stroke="#21262d" stroke-width="1" stroke-dasharray="3,3"/>
+          <line x1="620" y1="320" x2="525" y2="370" stroke="#21262d" stroke-width="1" stroke-dasharray="3,3"/>
+          <circle id="dot-aw" r="4" fill="#58a6ff" opacity="0"/><circle id="dot-ah" r="4" fill="#58a6ff" opacity="0"/>
+          <circle id="dot-aa" r="4" fill="#58a6ff" opacity="0"/><circle id="dot-ab" r="4" fill="#58a6ff" opacity="0"/>
+        </svg>
+      </div>
+    </div>
+    <div class="info-bar">
+      <div class="info-toggle" onclick="this.nextElementSibling.classList.toggle('open');this.querySelector('span').textContent=this.nextElementSibling.classList.contains('open')?'&#9650;':'&#9660;'"><b>&#8505;&#65039; How It Works &mdash; Architecture Explained</b><span>&#9660;</span></div>
+      <div class="info-body">
+        <h4>&#x1F3D7;&#xFE0F; Architecture: Orchestrator Pattern (1 Agent + 4 Tools)</h4>
+        <b class="hl">Ayu</b> is a single AI agent (GPT-4.1) that <b>autonomously decides</b> which tool to use. No hardcoded if/else &mdash; the LLM reads your message, reasons about it, and picks the right tool.
+        <table>
+          <tr><th>Component</th><th>Type</th><th>Has AI Brain?</th><th>What It Does</th></tr>
+          <tr><td class="hl">Ayu (GPT-4.1)</td><td>Agent</td><td class="gr">&#10004; Yes</td><td>Decides, reasons, remembers context</td></tr>
+          <tr><td class="or">Web Search</td><td>Tool</td><td>&#10060; No</td><td>Searches Bing for events/news</td></tr>
+          <tr><td class="pu">Find Hotels</td><td>Tool</td><td>&#10060; No</td><td>Filters hotel database (52 docs)</td></tr>
+          <tr><td class="pu">Check Avail.</td><td>Tool</td><td>&#10060; No</td><td>Checks room inventory</td></tr>
+          <tr><td class="pu">Make Booking</td><td>Tool</td><td>&#10060; No</td><td>Creates reservation</td></tr>
+        </table>
+        <h4>&#x1F310; How Web Search (Bing Grounding) Works</h4>
+        <code>web_search_preview</code> is a <b>model-native tool</b> built into Azure AI Foundry's Responses API. When Ayu decides to search the web, the API does ALL of this <b>inside one call</b>:<br>
+        <b>1.</b> Ayu reads your message &rarr; decides "I need web data" &rarr; invokes <code>web_search_preview</code><br>
+        <b>2.</b> The API sends a Bing search query (e.g., "Jakarta music events May 2026")<br>
+        <b>3.</b> Bing returns search results (URLs + snippets)<br>
+        <b>4.</b> The API <b class="or">fetches and reads 3-5 actual web pages</b> (not just snippets)<br>
+        <b>5.</b> The API may run a <b>second refined search</b> based on what it found<br>
+        <b>6.</b> GPT-4.1 <b>synthesizes all page content</b> into a concise response with real URLs<br>
+        &#x23F1;&#xFE0F; This takes <b>30-60s</b> total &mdash; most time is Bing + page fetching + reading, not "thinking".
+        <h4>&#x1F3E8; How Hotel Search (AI Search Grounding) Works</h4>
+        <code>find_hotels()</code> is a <b>Python function tool</b> &mdash; our code, not the LLM.<br>
+        <b>1.</b> Ayu reads your message &rarr; decides "user wants hotels" &rarr; calls <code>find_hotels("Jakarta", 0, "any", "any")</code><br>
+        <b>2.</b> Our Python code filters 52 hotel documents loaded from <b>Azure AI Search</b> at startup<br>
+        <b>3.</b> Returns matching hotels with prices, amenities, and policies<br>
+        &#x23F1;&#xFE0F; This takes <b>&lt;1 second</b> &mdash; it's just an in-memory filter.
+        <h4>&#x1F4CA; Why Solid vs Dashed Borders?</h4>
+        <b>Solid border = Agent</b> (has its own LLM brain, reasons independently)<br>
+        <b>Dashed border = Tool</b> (no brain, just executes what the agent tells it)
+        <h4>&#x1F535; What the Diagram Shows</h4>
+        <b class="hl">Blue glow</b> = currently active &nbsp;|&nbsp; <b class="gr">Green glow</b> = completed &nbsp;|&nbsp; <b>No glow</b> = idle<br>
+        The diagram animates in <b>real-time</b> as tools activate. Web Search glows speculatively (we can't see inside the model-native call), while other tools glow from actual server events.
+        <h4>&#x26A1; Typical Response Times</h4>
+        <table>
+          <tr><th>Action</th><th>Tools Used</th><th>Time</th></tr>
+          <tr><td>"Events in Jakarta"</td><td>web_search_preview</td><td>30-60s</td></tr>
+          <tr><td>"Find hotels"</td><td>find_hotels</td><td>10-20s</td></tr>
+          <tr><td>"Book standard room"</td><td>make_booking</td><td>5-15s</td></tr>
+          <tr><td>"Hello" / simple chat</td><td>None</td><td>5-10s</td></tr>
+        </table>
+        <b>Built with:</b> Microsoft Agent Framework (<code>agent-framework-azure-ai</code>) + Azure AI Foundry + Managed Identity (no API keys)
+      </div>
+    </div>
+    <div class="log-panel">
+      <div class="log-hdr"><span>Activity Log</span><button onclick="clrLog()">Clear</button></div>
+      <div class="log-body" id="log"></div>
+    </div>
+  </div>
+</div>
+<script>
+const API=window.location.origin;
+const EVENTS_API='http://'+window.location.hostname+':8091';
+let sid=null,rc=0;
+const convId='conv'+Math.random().toString(36).substring(2,12);
+// Generate a UUID-style conversation ID that Foundry accepts
+function makeConvId(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&0x3|0x8)).toString(16)});}
+const cid=makeConvId();
+const ts=()=>new Date().toLocaleTimeString('en-US',{hour12:false});
+const esc=t=>{const d=document.createElement('div');d.textContent=t;return d.innerHTML};
+const toolMap={web_search_preview:{n:'websearch',nm:'Web Search',ar:'aw'},search_web_events:{n:'websearch',nm:'Web Search',ar:'aw'},find_hotels:{n:'hotels',nm:'Find Hotels',ar:'ah'},check_room_availability:{n:'avail',nm:'Check Availability',ar:'aa'},make_booking:{n:'book',nm:'Make Booking',ar:'ab'}};
+const agentByName={WebSearch:{n:'websearch',ar:'aw'},HotelFinder:{n:'hotels',ar:'ah'},Availability:{n:'avail',ar:'aa'},Booking:{n:'book',ar:'ab'}};
+function lg(m,c='data'){const d=document.getElementById('log'),e=document.createElement('div');e.className='le '+c;e.innerHTML='<span class="ts">['+ts()+']</span> '+m;d.appendChild(e);d.scrollTop=d.scrollHeight}
+function clrLog(){document.getElementById('log').innerHTML=''}
+function setNode(id,state,label){const el=document.getElementById('node-'+id),st=document.getElementById('st-'+id);if(el)el.className='agent-node'+(state?' '+state:'');if(st&&label!==undefined)st.textContent=label}
+function setArrow(id,color){const el=document.getElementById('arr-'+id);if(el){el.setAttribute('stroke',color);el.style.filter=color==='#58a6ff'?'drop-shadow(0 0 4px rgba(88,166,255,0.5))':'';el.setAttribute('stroke-width',color==='#30363d'?'2':'2.5')}}
+function animDot(id,lineId,active){const dot=document.getElementById('dot-'+id),line=document.getElementById('arr-'+lineId);if(!dot||!line)return;if(active){const x1=+line.getAttribute('x1'),y1=+line.getAttribute('y1'),x2=+line.getAttribute('x2'),y2=+line.getAttribute('y2');dot.setAttribute('opacity','1');let t=0;const go=()=>{t+=0.025;if(t>1)t=0;dot.setAttribute('cx',x1+(x2-x1)*t);dot.setAttribute('cy',y1+(y2-y1)*t);if(dot._a)requestAnimationFrame(go)};dot._a=true;go()}else{dot.setAttribute('opacity','0');dot._a=false}}
+function resetDiag(){['user','ayu','websearch','hotels','avail','book'].forEach(n=>setNode(n,'','Idle'));['aw','ah','aa','ab','ua'].forEach(a=>{setArrow(a,'#30363d');const d=document.getElementById('dot-'+a);if(d){d.setAttribute('opacity','0');d._a=false}})}
+function addMsg(r,t){const c=document.getElementById('chat'),s=document.getElementById('sugg');if(s)s.remove();const d=document.createElement('div');d.className='msg '+(r==='user'?'user':'bot');d.innerHTML='<div class="av">'+(r==='user'?'You':'Ayu')+'</div><div class="bub">'+esc(t)+'</div>';c.appendChild(d);c.scrollTop=c.scrollHeight}
+function showTyp(){const c=document.getElementById('chat'),d=document.createElement('div');d.className='msg bot';d.id='typ';d.innerHTML='<div class="av">Ayu</div><div class="bub"><div class="typing"><span></span><span></span><span></span></div></div>';c.appendChild(d);c.scrollTop=c.scrollHeight}
+function hideTyp(){const e=document.getElementById('typ');if(e)e.remove()}
+
+let _pollTimer=null,_lastEvT=0,_seenEvents=new Set();
+// Track which tools are currently glowing so we can enforce minimum glow time
+const _activeTools={};
+function activateTool(meta,label){
+  setNode(meta.n,'active',label||'Running...');setArrow(meta.ar,'#58a6ff');animDot(meta.ar,meta.ar,true);
+  setNode('ayu','active','Calling tool...');
+  _activeTools[meta.n]=Date.now();
+}
+function deactivateTool(meta,label){
+  const minGlow=800; // minimum 800ms visible glow
+  const started=_activeTools[meta.n]||0;
+  const elapsed=Date.now()-started;
+  const delay=Math.max(0,minGlow-elapsed);
+  setTimeout(()=>{
+    setNode(meta.n,'done',label||'Done');setArrow(meta.ar,'#238636');animDot(meta.ar,meta.ar,false);
+    delete _activeTools[meta.n];
+  },delay);
+}
+
+function startPolling(){
+  _lastEvT=0;_seenEvents.clear();
+  fetch(EVENTS_API+'/events/clear',{method:'POST'}).catch(()=>{});
+  _pollTimer=setInterval(async()=>{
+    try{
+      const r=await fetch(EVENTS_API+'/events?since='+_lastEvT);
+      const events=await r.json();
+      for(const ev of events){
+        const key=ev.t+'|'+ev.msg;
+        if(_seenEvents.has(key))continue;
+        _seenEvents.add(key);
+        _lastEvT=Math.max(_lastEvT,ev.t);
+        const elapsed=ev.elapsed||0;
+        const agent=ev.agent||'system';
+        const meta=agentByName[agent];
+        let cls='data';
+        if(agent==='system')cls='step';
+        else if(agent==='WebSearch')cls='search';
+        else cls='tool';
+        if(meta&&(ev.msg.startsWith('Searching')||ev.msg.startsWith('Checking')||ev.msg.startsWith('Booking:'))){
+          activateTool(meta,'Running...');
+          // Real tool event arrived — cancel speculative web search glow if this isn't web search
+          if(meta.n!=='websearch'&&_specWebActive){
+            setNode('websearch','','Idle');setArrow('aw','#30363d');animDot('aw','aw',false);
+            _specWebActive=false;
+            lg('Speculative web search cancelled (real tool active)','data');
+          }
+        }
+        if(meta&&(ev.msg.startsWith('Found')||ev.msg.startsWith('No hotels')||ev.msg.startsWith('Result:')||ev.msg.startsWith('Web search')||ev.msg.startsWith('Booking result'))){
+          const lbl=ev.msg.length>20?ev.msg.substring(0,18)+'...':ev.msg;
+          deactivateTool(meta,lbl);
+        }
+        document.getElementById('diag-status').textContent='Processing... ('+elapsed+'s)';
+        lg('[+'+elapsed+'s] <b>['+agent+']</b> '+esc(ev.msg),cls);
+      }
+    }catch(e){}
+  },400);
+}
+function stopPolling(){if(_pollTimer){clearInterval(_pollTimer);_pollTimer=null}}
+
+async function send(text){
+  const inp=document.getElementById('inp');text=text||inp.value.trim();if(!text)return;
+  inp.value='';document.getElementById('btn').disabled=true;
+  addMsg('user',text);showTyp();rc++;
+  resetDiag();setNode('user','active','Sending');setArrow('ua','#58a6ff');
+  document.getElementById('diag-status').textContent='Processing...';
+  lg('<b>━━ Request #'+rc+' ━━</b>','step');
+  const t0=performance.now();const el=()=>((performance.now()-t0)/1000).toFixed(1);
+  setTimeout(()=>{setArrow('ua','#238636');setNode('user','done','Sent');setNode('ayu','active','Thinking...');lg('[+0s] Ayu (GPT-4.1) processing...','agent')},300);
+  startPolling();
+
+  // Detect if this request likely uses web search (events, weather, news, what's happening)
+  // BUT exclude if it's clearly a hotel-only request (find hotel, book room)
+  const textLow=text.toLowerCase();
+  const likelyHotels=/hotel|stay|room|book|accommodation|where.*stay|find.*nearby/.test(textLow);
+  const likelyWebSearch=!likelyHotels&&/event|festival|concert|weather|news|happening|things to do|what.*going|music|culture|conference/.test(textLow);
+  let _specWebActive=false;
+
+  // Speculatively glow tools after 3s — gives visual feedback during long LLM+websearch calls
+  let specTimer=null;
+  if(likelyWebSearch){
+    specTimer=setTimeout(()=>{
+      _specWebActive=true;
+      activateTool({n:'websearch',ar:'aw'},'Searching web...');
+      setNode('ayu','active','Web searching...');
+      lg('[+'+el()+'s] Web Search likely active (model-native, no server event)','search');
+    },3000);
+  }
+
+  const logTimer=setInterval(()=>{const s=(performance.now()-t0)/1000;const st=document.getElementById('diag-status').textContent;if(st.startsWith('Processing'))document.getElementById('diag-status').textContent='Processing... ('+Math.floor(s)+'s)';},3000);
+  try{
+    // conversation.id is used as internal session key by the agent server
+    // (Conversations API errors are just warnings — session still works internally)
+    const body={input:text,stream:false,store:true,conversation:{id:cid}};
+    if(sid)body.previous_response_id=sid;
+    lg('POST /responses — conv='+cid.substring(0,8)+'...'+(sid?' prev='+sid.substring(0,12)+'...':' (1st msg)'),'data');
+    const res=await fetch(API+'/responses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    clearInterval(logTimer);
+    if(specTimer)clearTimeout(specTimer);
+    await new Promise(r=>setTimeout(r,800));
+    stopPolling();
+    const data=await res.json();hideTyp();
+    lg('HTTP '+res.status+' — response in '+el()+'s','data');
+
+    if(!res.ok){
+      // Show error details in activity log
+      const errMsg=data.error?.message||data.detail||JSON.stringify(data);
+      const errCode=data.error?.code||res.status;
+      lg('<b>ERROR '+errCode+':</b> '+esc(errMsg),'err');
+      if(String(errCode)==='429'||errMsg.includes('Too Many')){
+        lg('Rate limited! Wait 60s for quota to reset, then retry.','err');
+        addMsg('bot','Rate limited (429). The model quota is exhausted. Please wait ~60 seconds and try again.');
+      } else {
+        addMsg('bot','Error '+errCode+': '+errMsg);
+      }
+      setNode('ayu','','Error');
+      document.getElementById('diag-status').textContent='Error ('+el()+'s)';
+      document.getElementById('btn').disabled=false;inp.focus();
+      return;
+    }
+
+    sid=data.id;const outputs=data.output||[];
+    let finalText='',toolCalls=[],webSearchUsed=false;
+
+      // Log all output item types for debugging
+      outputs.forEach((item,i)=>{
+        lg('[item '+i+'] type=<b>'+item.type+'</b>'+(item.name?' name='+item.name:'')+(item.status?' status='+item.status:''),'data');
+      });
+
+      // Detect tools from response output
+      outputs.forEach(item=>{
+        if(item.type==='function_call'){const meta=toolMap[item.name];if(meta)toolCalls.push({...meta,fname:item.name,args:item.arguments})}
+        // web_search_call = model used built-in Bing search
+        if(item.type==='web_search_call'){webSearchUsed=true}
+      });
+
+      // Also detect web search from URL annotations in the response text
+      // (some API versions embed web search results as annotations, not separate items)
+      outputs.forEach(item=>{
+        if(item.type==='message'&&item.role==='assistant'){
+          (item.content||[]).forEach(c=>{
+            if(c.type==='output_text'){
+              finalText=c.text;
+              // Check for URL citations = web search was used
+              if((c.annotations&&c.annotations.length>0)||(c.text&&c.text.match(/\[.*?\]\(https?:\/\//)))webSearchUsed=true;
+            }
+          });
+        }
+      });
+
+      // Animate web search if detected — transition from speculative glow to confirmed done
+      if(webSearchUsed){
+        const wsMeta={n:'websearch',ar:'aw'};
+        toolCalls.push({...wsMeta,nm:'Web Search',fname:'web_search_preview'});
+        lg('<b>[Web Search]</b> Bing web search confirmed by response','search');
+        // It may already be glowing from speculative activation — just mark done after brief visible transition
+        activateTool(wsMeta,'Confirmed!');
+        setTimeout(()=>deactivateTool(wsMeta,'Done ('+el()+'s)'),1000);
+      } else if(_specWebActive){
+        // We guessed wrong — turn off speculative glow
+        setNode('websearch','','Idle');setArrow('aw','#30363d');animDot('aw','aw',false);
+        _specWebActive=false;
+        lg('Web search was NOT used (speculative glow cleared)','data');
+      }
+
+      if(toolCalls.length>0){
+        lg('<b>'+toolCalls.length+' tool(s) used:</b> '+toolCalls.map(t=>t.nm).join(', '),'ok');
+        // Ensure non-web tools show as done
+        toolCalls.forEach(meta=>{
+          if(meta.n!=='websearch') deactivateTool(meta,'Done');
+        });
+      }else{
+        lg('Ayu responded directly (no tools used)','ok');
+      }
+      setNode('ayu','done','Done');
+      document.getElementById('diag-status').textContent='Complete ('+el()+'s)';
+      lg('<b>━━ Total: '+el()+'s | '+outputs.length+' items ━━</b>','step');
+      addMsg('bot',finalText||'No response received.');
+    }catch(err){clearInterval(logTimer);stopPolling();hideTyp();lg('ERROR: '+err.message,'err');addMsg('bot','Error: '+err.message)}
+  document.getElementById('btn').disabled=false;inp.focus();
+}
+</script>
+</body>
+</html>
